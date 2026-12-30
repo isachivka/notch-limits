@@ -24,6 +24,7 @@ enum Palette {
 struct NotchView: View {
     let model: NotchModel
     let store: UsageStore
+    let server: CardServer
 
     private let collapsedTopRadius: CGFloat = 8
     /// Same gap from the black edge on the left, right and bottom.
@@ -45,7 +46,7 @@ struct NotchView: View {
 
             // Always laid out at full width so its height can be measured
             // before the first open; hidden and clipped while collapsed.
-            PanelContent(model: model, store: store)
+            PanelContent(model: model, store: store, server: server)
                 .padding(.horizontal, NotchModel.topRadius + Self.inset)
                 .padding(.bottom, Self.inset)
                 .frame(width: NotchModel.width)
@@ -75,8 +76,20 @@ struct NotchView: View {
 private struct PanelContent: View {
     let model: NotchModel
     let store: UsageStore
+    let server: CardServer
+    @State private var limitsHeight: CGFloat = 0
 
     var body: some View {
+        VStack(spacing: 10) {
+            limits.onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { limitsHeight = $0 }
+            if !server.cards.isEmpty {
+                CardsView(server: server,
+                          maxHeight: NotchModel.maxHeight - limitsHeight - 10 - NotchView.inset)
+            }
+        }
+    }
+
+    private var limits: some View {
         VStack(spacing: 10) {
             header.frame(height: model.notchSize.height)
             let items = store.visible
@@ -194,15 +207,7 @@ private struct ProviderCard: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(LinearGradient(colors: [.white.opacity(0.075), .white.opacity(0.03)],
-                                     startPoint: .top, endPoint: .bottom))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(.white.opacity(0.07), lineWidth: 1)
-        )
+        .cardBackground()
     }
 
     private func rows(_ snap: ProviderSnapshot) -> some View {

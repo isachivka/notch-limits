@@ -10,7 +10,7 @@ final class NotchModel {
     var contentHeight: CGFloat = 200
 
     static let width: CGFloat = 500
-    static let maxHeight: CGFloat = 360
+    static let maxHeight: CGFloat = 490
     static let topRadius: CGFloat = 14
     static let bottomRadius: CGFloat = 26
 
@@ -25,20 +25,24 @@ final class NotchModel {
 final class NotchController {
     private let model: NotchModel
     private let store: UsageStore
+    private let server: CardServer
     private var panel: NSPanel!
     private var monitors: [Any] = []
     private var collapseWork: DispatchWorkItem?
+    private var pressedInside = false
+    private var menuOpen = false
 
     /// Extra room around the panel for the drop shadow.
     private let shadowMargin: CGFloat = 30
 
-    init(store: UsageStore) {
+    init(store: UsageStore, server: CardServer) {
         self.store = store
+        self.server = server
         self.model = NotchModel()
     }
 
     func start() {
-        let root = NotchView(model: model, store: store)
+        let root = NotchView(model: model, store: store, server: server)
         let hosting = NSHostingView(rootView: root)
         hosting.sizingOptions = []
 
@@ -61,11 +65,13 @@ final class NotchController {
         panel.orderFrontRegardless()
         if pinned { setExpanded(true) }
 
+        let events: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .leftMouseUp]
         let handler: (NSEvent) -> Void = { [weak self] _ in self?.mouseMoved() }
-        if let global = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged], handler: handler) {
+        if let global = NSEvent.addGlobalMonitorForEvents(matching: events, handler: handler) {
             monitors.append(global)
         }
-        if let local = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged], handler: { event in
+        if let local = NSEvent.addLocalMonitorForEvents(matching: events.union(.leftMouseDown), handler: { [weak self] event in
+            if event.type == .leftMouseDown { self?.pressedInside = true }
             handler(event)
             return event
         }) {
@@ -77,6 +83,20 @@ final class NotchController {
         ) { [weak self] _ in
             Task { @MainActor in self?.layout() }
         }
+        for (name, open) in [(NSMenu.didBeginTrackingNotification, true), (NSMenu.didEndTrackingNotification, false)] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.menuOpen = open
+                    if !open { self?.mouseMoved() }
+                }
+            }
+        }
+    }
+
+    /// A slider being dragged or an open menu keeps the panel open wherever the cursor goes.
+    private var isBusy: Bool {
+        if NSEvent.pressedMouseButtons & 1 == 0 { pressedInside = false }
+        return pressedInside || menuOpen
     }
 
     private var screen: NSScreen {
@@ -115,7 +135,7 @@ final class NotchController {
 
     private func mouseMoved() {
         guard !pinned else { return }
-        if hotZone.contains(NSEvent.mouseLocation) {
+        if hotZone.contains(NSEvent.mouseLocation) || (model.isExpanded && isBusy) {
             collapseWork?.cancel()
             collapseWork = nil
             if !model.isExpanded { setExpanded(true) }
@@ -123,7 +143,7 @@ final class NotchController {
             let work = DispatchWorkItem { [weak self] in
                 guard let self else { return }
                 self.collapseWork = nil
-                if !self.hotZone.contains(NSEvent.mouseLocation) { self.setExpanded(false) }
+                if !self.isBusy, !self.hotZone.contains(NSEvent.mouseLocation) { self.setExpanded(false) }
             }
             collapseWork = work
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: work)

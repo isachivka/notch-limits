@@ -4,13 +4,15 @@ import ServiceManagement
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let store = UsageStore()
+    private let server = CardServer()
     private var notch: NotchController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         enableLaunchAtLoginOnce()
         store.start()
-        notch = NotchController(store: store)
+        notch = NotchController(store: store, server: server)
         notch?.start()
+        server.start()
     }
 
     /// Opt in once on first launch; later the user controls it from the right-click menu.

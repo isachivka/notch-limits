@@ -1,0 +1,82 @@
+import XCTest
+@testable import NotchLimitsCore
+
+final class CardTests: XCTestCase {
+    private func line(_ id: String = "demo", items: String = "[]", tone: String = "ok") -> Data {
+        Data(#"{"card":{"id":"\#(id)","title":"Demo","icon":"star","status":"Fine","tone":"\#(tone)","items":\#(items)}}"#.utf8)
+    }
+
+    private func error(_ reply: CardReply) -> String? {
+        if case .error(let message) = reply { message } else { nil }
+    }
+
+    func testCardIsShownAndUpdated() {
+        var registry = CardRegistry()
+        XCTAssertEqual(registry.receive(line(), from: 1), .shown)
+        XCTAssertEqual(registry.receive(line(tone: "alert"), from: 1), .shown)
+        XCTAssertEqual(registry.cards.map(\.tone), [.alert])
+    }
+
+    func testBadInputIsRefusedAndNotShown() {
+        var registry = CardRegistry()
+        XCTAssertEqual(error(registry.receive(Data("{oops".utf8), from: 1)), "not a card: invalid JSON")
+        XCTAssertEqual(error(registry.receive(Data(#"{"card":{"id":"x"}}"#.utf8), from: 1)), "not a card: card.title is missing")
+        XCTAssertEqual(error(registry.receive(line(items: #"[{"type":"video"}]"#), from: 1)),
+                       "not a card: card.items.[0].type is wrong")
+        XCTAssertTrue(registry.cards.isEmpty)
+    }
+
+    func testBadUpdateTakesTheCardAway() {
+        var registry = CardRegistry()
+        XCTAssertEqual(registry.receive(line(), from: 1), .shown)
+        XCTAssertNotNil(error(registry.receive(line(items: #"[{"type":"button","label":"No id"}]"#), from: 1)))
+        XCTAssertTrue(registry.cards.isEmpty)
+    }
+
+    func testItemRules() {
+        var registry = CardRegistry()
+        let twice = #"[{"type":"button","id":"a","label":"A"},{"type":"menu","items":[{"type":"button","id":"a","label":"A"}]}]"#
+        XCTAssertEqual(error(registry.receive(line(items: twice), from: 1)), #"item id "a" is used twice"#)
+        let slider = #"[{"type":"slider","id":"v","label":"V","value":1,"min":2,"max":2}]"#
+        XCTAssertNotNil(error(registry.receive(line(items: slider), from: 1)))
+        XCTAssertNotNil(error(registry.receive(line(items: #"[{"type":"toggle","id":"t","label":"T"}]"#), from: 1)))
+        XCTAssertNotNil(error(registry.receive(line(items: #"[{"type":"menu"}]"#), from: 1)))
+    }
+
+    func testTakenIdIsRefusedUntilItsOwnerLeaves() {
+        var registry = CardRegistry()
+        XCTAssertEqual(registry.receive(line(), from: 1), .shown)
+        XCTAssertNotNil(error(registry.receive(line(), from: 2)))
+        XCTAssertEqual(registry.owner(of: "demo"), 1)
+        XCTAssertEqual(registry.cards.count, 1)
+
+        registry.disconnect(2)
+        XCTAssertEqual(registry.owner(of: "demo"), 1)
+        registry.disconnect(1)
+        XCTAssertTrue(registry.cards.isEmpty)
+        XCTAssertEqual(registry.receive(line(), from: 2), .shown)
+        XCTAssertEqual(registry.owner(of: "demo"), 2)
+    }
+
+    func testCardsKeepOneOrder() {
+        var registry = CardRegistry()
+        _ = registry.receive(line("meet"), from: 1)
+        _ = registry.receive(line("hush"), from: 2)
+        XCTAssertEqual(registry.cards.map(\.id), ["hush", "meet"])
+    }
+
+    func testStripHasOnlyButtons() {
+        var registry = CardRegistry()
+        _ = registry.receive(line("a", items: #"[{"type":"button","id":"x","label":"X"}]"#), from: 1)
+        _ = registry.receive(line("b", items: #"[{"type":"button","id":"x","label":"X"},{"type":"menu","items":[]}]"#), from: 2)
+        XCTAssertEqual(registry.cards.map(\.isStrip), [true, false])
+    }
+
+    func testReplyLines() {
+        XCTAssertEqual(String(decoding: CardReply.shown.line, as: UTF8.self), "{\"type\":\"shown\"}\n")
+        XCTAssertEqual(String(decoding: CardReply.action(item: "on", value: .bool(true)).line, as: UTF8.self),
+                       "{\"item\":\"on\",\"type\":\"action\",\"value\":true}\n")
+        XCTAssertEqual(String(decoding: CardReply.action(item: "go", value: nil).line, as: UTF8.self),
+                       "{\"item\":\"go\",\"type\":\"action\"}\n")
+    }
+}
