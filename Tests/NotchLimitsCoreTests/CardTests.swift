@@ -43,6 +43,30 @@ final class CardTests: XCTestCase {
         XCTAssertNotNil(error(registry.receive(line(items: #"[{"type":"menu"}]"#), from: 1)))
     }
 
+    func testControlsThePanelCannotDrawAreRefused() {
+        let go = #"{"type":"button","id":"go","label":"Go"}"#
+        let slider = #"{"type":"slider","id":"g","label":"Gain","value":1,"min":0,"max":2}"#
+        let refused = [
+            #"[{"type":"menu","items":[]},{"type":"menu","label":"Controls","items":[\#(go)]}]"#: "a second menu needs a detail",
+            #"[{"type":"menu","items":[\#(slider)]}]"#: "a slider cannot be in a menu",
+            #"[{"type":"menu","detail":"Mon","label":"Row","items":[{"type":"menu","label":"Sub","items":[\#(slider)]}]}]"#: "a slider cannot be in a menu",
+            #"[{"type":"menu","items":[{"type":"menu","items":[\#(go)]}]}]"#: "a menu in a menu needs a label",
+        ]
+        for (items, message) in refused {
+            var registry = CardRegistry()
+            XCTAssertEqual(error(registry.receive(line(items: items), from: 1)), message)
+            XCTAssertEqual(registry.receive(line(), from: 1), .shown)
+            XCTAssertEqual(error(registry.receive(line(items: items), from: 1)), message)
+            XCTAssertTrue(registry.cards.isEmpty)
+        }
+    }
+
+    func testMenuRowsAndSubmenusAreShown() {
+        var registry = CardRegistry()
+        let items = #"[{"type":"menu","detail":"Mon","label":"A","items":[]},{"type":"menu","detail":"Tue","label":"B","items":[]},{"type":"menu","items":[{"type":"menu","label":"Sub","items":[]},{"type":"menu","label":"Sub 2","items":[]}]}]"#
+        XCTAssertEqual(registry.receive(line(items: items), from: 1), .shown)
+    }
+
     func testTakenIdIsRefusedUntilItsOwnerLeaves() {
         var registry = CardRegistry()
         XCTAssertEqual(registry.receive(line(), from: 1), .shown)

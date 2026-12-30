@@ -58,7 +58,12 @@ Try it from a terminal (type more lines to change the card, Ctrl-C to remove it)
 
 `toggle`, `slider`, `button` and a `menu` with `detail` also take an optional `disabled`.
 
-Where things go: the first toggle and the first menu without `detail` sit in the title line, the menu as "…". Buttons and menus with `detail` are list rows with the detail in front. Other buttons are pills at the bottom. A card with nothing but plain buttons becomes one narrow line across the panel. Sliders are not drawn inside menus.
+Where things go: the first toggle and the first menu without `detail` sit in the title line, the menu as "…". Buttons and menus with `detail` are list rows with the detail in front. Other buttons are pills at the bottom. A card with nothing but plain buttons becomes one narrow line across the panel.
+
+The panel refuses a card with controls it could not draw:
+
+- only one menu without `detail` per card, the "…" one; give the others a `detail`, or put them inside it with a `label`;
+- no sliders inside menus, at any depth.
 
 ## Panel → program
 

@@ -44,10 +44,14 @@ public struct Card: Codable, Equatable, Identifiable, Sendable {
         guard !id.isEmpty else { throw CardError("card.id is empty") }
         guard !title.isEmpty else { throw CardError("card.title is empty") }
         var seen = Set<String>()
-        try Self.validate(items, seen: &seen)
+        try Self.validate(items, inMenu: false, seen: &seen)
     }
 
-    private static func validate(_ items: [Item], seen: inout Set<String>) throws {
+    /// Also refuses what the panel would not draw: `shown` promises that every control can be reached.
+    private static func validate(_ items: [Item], inMenu: Bool, seen: inout Set<String>) throws {
+        if !inMenu, items.filter({ $0.type == .menu && $0.detail == nil }).count > 1 {
+            throw CardError("a second menu needs a detail")
+        }
         for item in items {
             switch item.type {
             case .divider:
@@ -61,13 +65,15 @@ public struct Card: Codable, Equatable, Identifiable, Sendable {
             if item.type != .menu, item.label == nil { throw CardError("\(item.type.rawValue) needs a label") }
             if item.type == .toggle, item.on == nil { throw CardError("toggle needs \"on\"") }
             if item.type == .slider {
+                if inMenu { throw CardError("a slider cannot be in a menu") }
                 guard item.value != nil, let low = item.min, let high = item.max, low < high, (item.step ?? 1) > 0 else {
                     throw CardError("slider needs value, min < max and a positive step")
                 }
             }
             if item.type == .menu {
+                if inMenu, item.label == nil { throw CardError("a menu in a menu needs a label") }
                 guard let children = item.items else { throw CardError("menu needs items") }
-                try validate(children, seen: &seen)
+                try validate(children, inMenu: true, seen: &seen)
             }
         }
     }
