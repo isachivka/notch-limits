@@ -45,6 +45,7 @@ Try it from a terminal (type more lines to change the card, Ctrl-C to remove it)
 - `id`: belongs to the first connection that sends it, until that connection closes.
 - `icon`: an SF Symbol name, or an emoji.
 - `tone`: `idle` (grey), `ok` (green), `warn` (yellow), `alert` (red). Colors the icon and the status line.
+- `line`: optional. `true` makes the card one narrow line across the panel that can hold menus.
 - `items`: every field below is required unless marked optional. Item ids are unique within the card.
 
 | type | fields |
@@ -53,16 +54,17 @@ Try it from a terminal (type more lines to change the card, Ctrl-C to remove it)
 | `toggle` | `id`, `label`, `on` |
 | `slider` | `id`, `label`, `value`, `min`, `max`; optional `step`, `text` (the value in words), `dim` (faded, still works) |
 | `button` | `id`, `label`; optional `primary`, `detail` |
-| `menu` | `items`; `label` for a submenu; optional `detail` |
+| `menu` | `items`; `label` for a submenu or a pill in a line; optional `detail` |
 | `divider` | |
 
 `toggle`, `slider`, `button` and a `menu` with `detail` also take an optional `disabled`.
 
-Where things go: the first toggle and the first menu without `detail` sit in the title line, the menu as "…". Buttons and menus with `detail` are list rows with the detail in front. Other buttons are pills at the bottom. A card with nothing but plain buttons becomes one narrow line across the panel.
+Where things go: the first toggle and the first menu without `detail` sit in the title line, the menu as "…". Buttons and menus with `detail` are list rows with the detail in front. Other buttons are pills at the bottom. A card with nothing but plain buttons becomes one narrow line across the panel. With `"line": true` it is a line that takes menus too: a menu with a `label` is a pill that opens it, the one without is the "…" at the end. Nothing else fits in a line. When the status is too long for it, the status is cut, not the controls.
 
 The panel refuses a card with controls it could not draw:
 
-- only one menu without `detail` per card, the "…" one; give the others a `detail`, or put them inside it with a `label`;
+- only one menu without `detail` per card, the "…" one; give the others a `detail`, or put them inside it with a `label` (in a line: only one menu without a `label`);
+- in a line, only buttons and menus, without `detail`;
 - no sliders inside menus, at any depth.
 
 ## Panel → program

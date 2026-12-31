@@ -54,16 +54,20 @@ private struct CardView: View {
 
     /// The first toggle and the first plain menu sit in the title line.
     private var toggle: Card.Item? { card.items.first { $0.type == .toggle } }
-    private var menu: Card.Item? { card.items.first { $0.type == .menu && $0.detail == nil } }
+    /// In a line a menu with a label is a pill of its own.
+    private var menu: Card.Item? {
+        card.items.first { $0.type == .menu && $0.detail == nil && !(card.isStrip && $0.label != nil) }
+    }
 
     var body: some View {
         Group {
             if card.isStrip {
                 HStack(spacing: 8) {
-                    title
-                    status.padding(.leading, 4)
+                    title.fixedSize()
+                    if !card.status.isEmpty { status.padding(.leading, 4) }
                     Spacer(minLength: 4)
-                    pills(card.items)
+                    pills(card.items.filter { $0 != menu }).fixedSize()
+                    if let menu { MoreMenu(item: menu, title: card.title, act: act) }
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 9)
@@ -150,7 +154,9 @@ private struct CardView: View {
 
     private func pills(_ items: [Card.Item]) -> some View {
         HStack(spacing: 8) {
-            ForEach(Array(items.enumerated()), id: \.offset) { _, item in PillButton(item: item, act: act) }
+            ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                if item.type == .menu { PillMenu(item: item, act: act) } else { PillButton(item: item, act: act) }
+            }
         }
     }
 }
@@ -173,6 +179,33 @@ private struct PillButton: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
+        .disabled(item.disabled ?? false)
+        .onHover { hover = $0 }
+    }
+}
+
+/// A pill that opens a menu, in a line.
+private struct PillMenu: View {
+    let item: Card.Item
+    let act: CardAction
+    @State private var hover = false
+
+    var body: some View {
+        Menu { MenuItems(items: item.items ?? [], act: act) } label: {
+            HStack(spacing: 5) {
+                Text(item.label ?? "").font(.system(size: 11, weight: .semibold, design: .rounded))
+                Image(systemName: "chevron.down").font(.system(size: 7.5, weight: .bold)).opacity(0.7)
+            }
+            .foregroundStyle(.white.opacity(hover ? 1 : 0.8))
+            .lineLimit(1)
+            .padding(.horizontal, 10)
+            .frame(height: 24)
+            .background(Capsule().fill(.white.opacity(hover ? 0.14 : 0.08)))
+            .contentShape(Capsule())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
         .disabled(item.disabled ?? false)
         .onHover { hover = $0 }
     }

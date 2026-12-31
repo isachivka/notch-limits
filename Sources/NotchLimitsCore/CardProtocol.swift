@@ -9,6 +9,8 @@ public struct Card: Codable, Equatable, Identifiable, Sendable {
     public let status: String
     public let tone: Tone
     public let items: [Item]
+    /// Asks for one narrow line, menus included. A card with only buttons is one anyway.
+    public var line: Bool?
 
     public enum Tone: String, Codable, Sendable { case idle, ok, warn, alert }
 
@@ -35,21 +37,31 @@ public struct Card: Codable, Equatable, Identifiable, Sendable {
         public var items: [Item]?
     }
 
-    /// Only buttons: drawn as one narrow line across the panel.
+    /// Drawn as one narrow line across the panel.
     public var isStrip: Bool {
-        !items.isEmpty && items.allSatisfy { $0.type == .button && $0.detail == nil }
+        line == true || !items.isEmpty && items.allSatisfy { $0.type == .button && $0.detail == nil }
     }
 
     func validate() throws {
         guard !id.isEmpty else { throw CardError("card.id is empty") }
         guard !title.isEmpty else { throw CardError("card.title is empty") }
         var seen = Set<String>()
-        try Self.validate(items, inMenu: false, seen: &seen)
+        if line == true { try validateLine() }
+        try Self.validate(items, inMenu: false, inLine: line == true, seen: &seen)
+    }
+
+    private func validateLine() throws {
+        guard items.allSatisfy({ ($0.type == .button || $0.type == .menu) && $0.detail == nil }) else {
+            throw CardError("a line has room only for buttons and menus without a detail")
+        }
+        if items.filter({ $0.type == .menu && $0.label == nil }).count > 1 {
+            throw CardError("a second menu in a line needs a label")
+        }
     }
 
     /// Also refuses what the panel would not draw: `shown` promises that every control can be reached.
-    private static func validate(_ items: [Item], inMenu: Bool, seen: inout Set<String>) throws {
-        if !inMenu, items.filter({ $0.type == .menu && $0.detail == nil }).count > 1 {
+    private static func validate(_ items: [Item], inMenu: Bool, inLine: Bool = false, seen: inout Set<String>) throws {
+        if !inMenu, !inLine, items.filter({ $0.type == .menu && $0.detail == nil }).count > 1 {
             throw CardError("a second menu needs a detail")
         }
         for item in items {

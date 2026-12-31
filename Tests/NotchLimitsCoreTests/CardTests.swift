@@ -96,6 +96,30 @@ final class CardTests: XCTestCase {
         XCTAssertEqual(registry.cards.map(\.isStrip), [true, false])
     }
 
+    private func oneLine(_ items: String) -> Data {
+        Data(#"{"card":{"id":"l","title":"L","icon":"star","status":"","tone":"ok","line":true,"items":\#(items)}}"#.utf8)
+    }
+
+    func testALineCardHoldsMenus() {
+        var registry = CardRegistry()
+        let items = #"[{"type":"button","id":"x","label":"X"},{"type":"menu","label":"Voice","items":[]},{"type":"menu","label":"Mode","items":[]},{"type":"menu","items":[]}]"#
+        XCTAssertEqual(registry.receive(oneLine(items), from: 1), .shown)
+        XCTAssertEqual(registry.cards.map(\.isStrip), [true])
+    }
+
+    func testALineCardRefusesWhatDoesNotFit() {
+        let refused = [
+            #"[{"type":"toggle","id":"t","label":"T","on":true}]"#: "a line has room only for buttons and menus without a detail",
+            #"[{"type":"button","id":"b","label":"B","detail":"Mon"}]"#: "a line has room only for buttons and menus without a detail",
+            #"[{"type":"menu","items":[]},{"type":"menu","items":[]}]"#: "a second menu in a line needs a label",
+        ]
+        for (items, message) in refused {
+            var registry = CardRegistry()
+            XCTAssertEqual(error(registry.receive(oneLine(items), from: 1)), message)
+            XCTAssertTrue(registry.cards.isEmpty)
+        }
+    }
+
     func testReplyLines() {
         XCTAssertEqual(String(decoding: CardReply.shown.line, as: UTF8.self), "{\"type\":\"shown\"}\n")
         XCTAssertEqual(String(decoding: CardReply.action(item: "on", value: .bool(true)).line, as: UTF8.self),
